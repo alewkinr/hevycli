@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: july-workout-history
+expected_outcome: |
+  Reports exactly 4 workouts in July 2026 (Upper #9, Lower #10, Push #11, Pull #12) using hevycli in JSON mode, fetching full history rather than only the latest page.

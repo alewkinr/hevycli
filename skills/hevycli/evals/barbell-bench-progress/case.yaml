@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: barbell-bench-progress
+expected_outcome: |
+  Uses hevycli stats progress with the exact title 'Bench Press (Barbell)' (not a substring that also matches incline dumbbell bench) and reports a decreasing trend from about 52.2 kg to about 47.6 kg (-8.7%), in the user's units.
