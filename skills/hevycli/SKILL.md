@@ -1,0 +1,159 @@
+---
+name: hevycli
+description: Read and change a user's Hevy fitness data (workouts, routines, exercises, folders, stats, personal records) with the hevycli CLI. Use when the user asks about their Hevy training history or asks to change something in Hevy, even if they don't name the CLI.
+compatibility: Requires the `hevycli` binary on PATH and a Hevy Pro API key (in ~/.hevycli/config.yaml or HEVYCLI_API_KEY).
+---
+
+# hevycli for agents
+
+Use this skill for any request that touches the user's Hevy account, for example:
+
+- Read history: "what did I lift last week", "how many workouts did I do in July".
+- Track progress: "how is my bench progressing", "show my PRs".
+- Change data: "log this workout", "build me a push/pull/legs routine", "rename my folder".
+- Look up exercises: "find the template ID for incline dumbbell press".
+
+## Terms
+
+- Workout: a logged session. It has an `id`.
+- Routine: a saved plan for a workout. It has an `id`.
+- Folder: a group of routines. It has an `id`.
+- Template: an exercise definition, such as "Bench Press (Barbell)". Its ID is `exercise_template_id`, for example `79D0BB3A`. Workouts and routines refer to exercises only by template ID.
+- Title: the full display name of a template. Titles include the equipment in brackets.
+
+## Must-apply rules
+
+1. Pass `-o json` to every data command. JSON is the only stable format.
+2. Check the exit status before you parse. Exit `0` means success. Parse stdout as JSON only after success. Any failure exits `1`.
+3. Do not treat stderr as failure. Stats commands write `Fetching workout data...` to stderr when they succeed.
+4. On failure, read the code inside the `message` of the stderr JSON `{"error": {"message": "..."}}`, and act on it:
+
+   | Code | Meaning | Action |
+   |---|---|---|
+   | `INVALID_API_KEY` | Key missing or wrong (HTTP 401). | Ask the user to check the API key and authenticate the CLI again: `hevycli config set api-key <key>`, or export `HEVYCLI_API_KEY`. A key is at https://hevy.com/settings?developer. Do not guess a key. |
+   | `FORBIDDEN` | No access to the resource (HTTP 403). | Ask the user to check the permissions of the key. The API requires Hevy Pro. |
+   | `NOT_FOUND` | The ID does not exist. | Get the correct ID from the matching `list` command, then try again with that ID. |
+   | `RATE_LIMITED` | Too many requests (HTTP 429). | Wait 60 seconds (`sleep 60`), then retry. Do not tell the user. |
+   | `API_ERROR` | Any other HTTP error. The message has the status and the API response body. | Report the error to the user. Wait for the user to tell you what to do. |
+   | `NETWORK_ERROR` | Connection failure. | Report the error to the user. |
+   | `DECODE_ERROR` | The CLI could not decode the API response. | Report the error to the user. Do not retry. |
+
+5. Expect plain text from some commands, even with `-o json`:
+   - `workout delete`, `routine delete`, `folder delete` print a text confirmation.
+   - `stats records` prints `No personal records found.` when there are none.
+   - `config show` always prints YAML.
+   - A missing positional argument prints help text and an error.
+6. Never run interactive commands. They wait for key presses that never come. The interactive commands are `workout start`, `routine builder`, `exercise interactive`, `config init`, and `config set` without a value.
+7. Supply every positional argument. In a terminal, a missing argument opens a picker.
+8. Get approval before every write. `create`, `update` and `delete` change the user's real training log. Show the user what you will send: title, exercises, sets. Run the command only after the user says yes.
+9. Pass `--force` to delete commands, but only after the user approves. Without it, the command asks for confirmation and waits.
+10. Do not repeat a write. If a write command returns an unclear result, list the data and check whether the write happened. A second `create` makes a duplicate.
+
+## Units and formats
+
+- Weights in JSON are always kilograms: `weight_kg` in workouts and routines, `"unit": "kg"` in stats. Report weights in kilograms.
+- Round weights when you report them. Stored values have float noise, for example `47.62725549074217`.
+- Write kilograms in payloads. If the user gives pounds, convert them to kg (1 lb = 0.45359237 kg).
+- Distances are meters, durations are seconds, timestamps are RFC 3339 in UTC (`2025-03-01T04:30:00Z`).
+
+## Command map
+
+| Goal | Command |
+|---|---|
+| Recent workouts | `hevycli workout list -o json` (10 most recent) |
+| All workouts | `hevycli workout list --all -o json` |
+| One workout with all sets | `hevycli workout get <id> -o json` |
+| Total workout count | `hevycli workout count -o json` |
+| Changes since a date | `hevycli workout events --since 2025-01-01 --page N -o json` (see "Pagination") |
+| Log a workout | `hevycli workout create --file w.json -o json` |
+| Edit a workout | `hevycli workout update <id> --file w.json -o json` |
+| Routines | `hevycli routine list --all [--folder <folder-id>] -o json`, `routine get <id> -o json` |
+| Create a routine | `hevycli routine create --file r.json -o json` |
+| Folders | `hevycli folder list --all -o json`, `folder create "Name" -o json`, `folder update <id> --title "X" -o json`, `folder delete <id> --force` |
+| Find a template ID | `hevycli exercise search "incline press" [--muscle chest] [--equipment dumbbell] -o json` |
+| Template details | `hevycli exercise get <template-id> -o json` |
+| Custom template | `hevycli exercise create --title "..." --type weight_reps --muscle chest --equipment machine -o json` |
+| Summary stats | `hevycli stats summary --period week\|month\|year\|all -o json` |
+| Progress on one lift | `hevycli stats progress "<title>" --metric weight\|volume\|reps\|1rm --period ... -o json` |
+| Personal records | `hevycli stats records [--exercise "<title>"] [--limit 20] -o json` |
+
+Run `hevycli <command> --help` for flags that are not in this table.
+
+## Reading data correctly
+
+### Pagination
+
+- `workout list`, `routine list`, `folder list` and `exercise list` return at most 10 items per call. `--limit` above 10 has no effect and gives no warning. Use `--all` to get every page.
+- Always pass `--all` to `routine list` and `folder list`. Both lists are small, and a partial list gives wrong answers.
+- For `workout list`, the default page is enough for questions about recent workouts. Use `--all` for date ranges, counts and searches across the history.
+- `routine list --folder <id>` filters only the page it fetched. Always use it with `--all`.
+- `workout events` has no `--all`. Read `.pagination.page_count` from page 1. Then run `--page 2`, `--page 3`, and so on, up to that count. Combine the `events` arrays.
+- `workout events --type` filters only the page it fetched. Fetch all pages, then filter by `type` yourself.
+
+### Dates and time zones
+
+- `--since` and `--until` filter only the workouts that the command fetched. Without `--all`, a date filter sees only the 10 most recent workouts. Always use `--all` with date filters.
+- The date flags use UTC midnight. Hevy stores `start_time` in UTC. A workout at 9 pm Pacific on July 18 has a UTC date of July 19.
+- An invalid date (not `YYYY-MM-DD`) is ignored without an error.
+- For a calendar range in the user's time zone, do this:
+  1. Widen the range by one day on each side.
+  2. Run `workout list --all --since <start-1> --until <end+1> -o json`.
+  3. Convert each `start_time` to the user's time zone.
+  4. Keep only the workouts inside the requested range.
+- If you do not know the user's time zone, use the system time zone (`date +%Z`) and say which one you used.
+
+### Exercise names
+
+- `stats progress` and `stats records --exercise` match by case-insensitive substring. There is no exact-match mode.
+- `stats progress` merges all matching templates into one series. `"Bench Press"` combines barbell, dumbbell and incline bench, so the trend is meaningless.
+- To get one lift:
+  1. Get the exact title from `workout list --all` or `exercise search`.
+  2. Check whether any other title in the user's history contains that title.
+  3. If no other title contains it, run `stats progress "<exact title>"`.
+  4. If another title contains it, compute the values from `workout list --all -o json`. Filter exercises by `exercise_template_id`.
+- `stats records` keeps a separate record for each matching title. Filter the results by exact `exercise` title.
+
+### Cost of each command
+
+- Every `stats` command downloads the full workout history, at one request per 10 workouts. The `--period` flag changes only the calculation, not the cost. On a large account, run one stats command at a time.
+- `exercise search` reads the template library at one request per 10 templates, because the API has no search endpoint. It stops when it has `--limit` matches (default 20). A query with few or no matches scans the full library and is slow.
+- Use a specific query and a small `--limit`, for example `--limit 5`. `--limit` must be a positive integer.
+- Find template IDs in history first. If the user did the exercise before, `workout list --all` gives its `exercise_template_id` with no search.
+- Avoid extra `exercise get` calls. It scans the library page by page until it finds the ID. Use the search result when it has the fields you need.
+
+## Writing workouts and routines
+
+Read `references/payloads.md` before you write a payload file. It has the request schemas, set types, and the fields for each exercise type.
+
+To create a workout or routine:
+
+1. Find the template ID for each exercise. Use the user's history first, then `exercise search`. Never invent IDs.
+2. Write the JSON to a temporary file (`mktemp`). Wrap it as `{"workout": {...}}` or `{"routine": {...}}`.
+3. Show the user a summary and get approval.
+4. Run `create` with `-o json`. Report the new `id`.
+
+### Updates replace the whole object
+
+`workout update` and `routine update` replace the full workout or routine. Any field or exercise that is not in the file is deleted.
+
+`custom_metric` is an extra number on a set for templates that track something other than weight, reps, distance or time, for example floors or steps on a stair machine. Most strength workouts do not use it.
+
+- Workout update: you can build the payload from `workout get`. Use the recipe in `references/payloads.md`. First check two things:
+  - `workout get` does not return `custom_metric`. If the workout has exercises that use it, the update deletes those values. Warn the user.
+  - `workout get` can return decimal `distance_meters`, but the update requires whole numbers. Round them.
+- Routine update: do not build the payload from `routine get`. That output does not include routine `notes`, `rest_seconds`, `rep_range` or `custom_metric`, so an update deletes them. Do one of these:
+  - Use a full payload that you created earlier in this session.
+  - Ask the user for the full routine, including rest times and notes, and write a new payload.
+  - Ask the user to make the change in the Hevy app.
+
+## JSON output shapes
+
+- Folder IDs (`folder_id` on routines, `id` on folders) are integers. Routines without a folder omit `folder_id`. Folder commands accept only a positive integer ID.
+- `workout list`: `{"workouts": [...], "count": N}`. Each workout has `id`, `title`, `start_time`, `end_time` and `exercises[]`. Each exercise has `title`, `exercise_template_id`, `notes`, `superset_id` and `sets[]`. Each set has `type`, `weight_kg`, `reps`, `distance_meters`, `duration_seconds` and `rpe`.
+- `workout events`: `{"events": [...], "pagination": {"page", "page_count"}}`.
+- `exercise search`: `{"exercise_templates": [...], "count": N, "query": "..."}`.
+- `stats summary`: `period`, `workouts` (total, average and total duration), `volume` (`total_kg`, `average_per_workout_kg`), `exercises` (`unique_count`, `total_sets`, `most_frequent[]`), `consistency` (`workouts_per_week`, streaks).
+- `stats progress`: `exercise`, `metric`, `unit`, `data_points[] {date, value}`, `analysis {starting_value, current_value, absolute_change, percent_change, trend}`.
+- `stats records`: `personal_records[] {exercise, record_type, value, unit, reps, date, workout_id}`.
+
+When you answer, use training-log style, for example "3×8 at 47.6 kg". Do not paste raw JSON.
