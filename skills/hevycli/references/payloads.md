@@ -37,8 +37,8 @@ Files passed with `--file` must match these shapes exactly. They mirror the requ
 ```
 
 - `title`, `start_time`, `end_time`, `exercises` are required. Times are RFC 3339; use the user's timezone offset if known (`2025-03-01T18:00:00-08:00`) rather than guessing UTC.
-- `is_private` is create-only (also settable with `--private`). `--title` overrides the file's title.
-- `update` takes the same shape minus `is_private`, and replaces the whole workout.
+- On `create`, `is_private` is optional (also settable with `--private`). `--title` overrides the file's title.
+- `update` takes the same shape and replaces the whole workout. `is_private` is required on update: the API makes the workout public when it is omitted, and `workout get` does not return it, so ask the user.
 - Exercises that share the same integer `superset_id` are a superset. Omit it otherwise.
 
 ## Routine create / update
@@ -64,9 +64,9 @@ Files passed with `--file` must match these shapes exactly. They mirror the requ
 }
 ```
 
-- `folder_id` is a number (or omit / `null` for no folder). `--folder <id>` overrides it.
+- `folder_id` is a number (or omit / `null` for no folder). On `create`, `--folder <id>` overrides it; `update` has no `--folder` flag.
 - Routine sets have no `rpe`; they may use `rep_range` instead of `reps`.
-- `update` takes `title`, `notes`, `exercises` (no `folder_id`) and replaces the whole routine.
+- `update` takes `title`, `folder_id`, `notes` and `exercises`, and replaces the whole routine. A `folder_id` number moves the routine to that folder. `null` is dropped on update, so the routine stays in its current folder.
 
 ## Sets
 
@@ -107,42 +107,83 @@ Search first - creating a duplicate of a built-in exercise splits the user's his
 
 ## Converting a `workout get` response into an update payload
 
-`workout get -o json` returns read-only fields that the update does not accept: `id`, `created_at`, `updated_at`, exercise `index` and `title`, set `index`. The recipe below removes them, removes null values, rounds `distance_meters` to a whole number, and wraps the result.
+`workout get -o json` returns read-only fields that the update does not accept: `id`, `created_at`, `updated_at`, exercise `index` and `title`, set `index`. The recipe below removes them, removes null values, sets `is_private`, rounds `distance_meters` to whole meters (the update accepts only whole numbers), and wraps the result. It keeps `custom_metric`.
 
 Before you use it, check these limits:
 
-- `workout get` does not return `custom_metric`. The update deletes any custom metric values. Warn the user if the workout has exercises that use them.
+- `is_private` is required and `workout get` does not return it. Ask the user whether the workout is private and set `private` below to `true` or `false`. Never guess: `false` makes the workout public.
 - The update replaces the full workout. Any exercise that is not in the file is deleted.
 
 ```bash
-id=<workout-id>
+id="WORKOUT_ID"       # replace with the workout id
+private="TRUE_OR_FALSE"  # replace with true or false; ask the user
 src=$(mktemp); out=$(mktemp)
-hevycli workout get "$id" -o json > "$src"
-jq '{workout: {
-      title, description, start_time, end_time,
+hevycli workout get "$id" -o json > "$src" || { echo "workout get failed" >&2; exit 1; }
+jq --argjson private "$private" '{workout: ({
+      title, description, start_time, end_time, is_private: $private,
       exercises: [.exercises[] | {
         exercise_template_id, superset_id, notes,
         sets: [.sets[] | del(.index)
                | if .distance_meters then .distance_meters |= round else . end
                | with_entries(select(.value != null))]
       } | with_entries(select(.value != null))]
-    } | with_entries(select(.value != null))}' "$src" > "$out"
+    } | with_entries(select(.value != null)))}' "$src" > "$out" \
+  && jq -e '.[].title | strings | length > 0' "$out" > /dev/null || { echo "could not build the payload" >&2; exit 1; }
 ```
 
 Then:
 
 1. Edit `$out`.
-2. Show the user the change and get approval.
-3. Run `hevycli workout update "$id" --file "$out" -o json`.
+2. Show the user the change and get approval. List every distance that the recipe rounded (see below), so the user sees which values lose precision.
+3. Check that nobody changed the workout since you fetched it (see "Before you write" below), then run `hevycli workout update "$id" --file "$out" -o json`.
 
 ## Routine updates
 
-Do not build a routine update from `routine get`. Its output does not include routine `notes`, `rest_seconds`, `rep_range` or `custom_metric`. An update built from it deletes those values.
+`routine get -o json` returns `rest_seconds`, exercise `notes`, `custom_metric` and `rep_range`, and the recipe below keeps them. It rounds `distance_meters` to whole meters, because the update accepts only whole numbers. It leaves out `folder_id`, so the routine stays in its current folder: resending the folder you read could move the routine back if it was moved since. Add `"folder_id": <id>` to `$out` only when the user asks to move the routine. If any set has a `rep_range`, warn the user before approval: an update reportedly makes the Hevy app show those sets with blank rep targets, and the API cannot set the display mode back (https://github.com/chrisdoc/hevy-mcp/issues/261). `routine get` does not return routine-level `notes`, so an update built from it deletes them. Ask the user whether the routine has routine notes. If it does, use one of these sources instead:
 
-Use one of these sources instead:
-
-1. A full routine payload that you wrote earlier in this session.
-2. A new full payload. Ask the user for every exercise, set, rest time and note.
+1. A full routine payload that you wrote earlier in this session. Only if nothing changed since: run the "Before you write" check against the snapshot you built it from.
+2. A new full payload. Ask the user for every exercise, set, rest time, rep range and note.
 3. The Hevy app. Ask the user to make the change there.
 
-An update payload has `title`, `notes` and `exercises`. It does not accept `folder_id`.
+```bash
+id="ROUTINE_ID"       # replace with the routine id
+src=$(mktemp); out=$(mktemp)
+hevycli routine get "$id" -o json > "$src" || { echo "routine get failed" >&2; exit 1; }
+jq '{routine: ({
+      title,
+      exercises: [.exercises[] | {
+        exercise_template_id, superset_id, rest_seconds, notes,
+        sets: [.sets[] | del(.index)
+               | if .distance_meters then .distance_meters |= round else . end
+               | with_entries(select(.value != null))]
+      } | with_entries(select(.value != null))]
+    } | with_entries(select(.value != null)))}' "$src" > "$out" \
+  && jq -e '.[].title | strings | length > 0' "$out" > /dev/null || { echo "could not build the payload" >&2; exit 1; }
+```
+
+Then edit `$out`, show the user the change and get approval. Check that nobody changed the routine since you fetched it (see "Before you write" below), then run `hevycli routine update "$id" --file "$out" -o json`. In the approval, list every distance that the recipe rounded (see below).
+
+An update payload has `title`, `folder_id`, `notes` and `exercises`.
+
+## Distances that the update rounds
+
+Updates accept only whole meters, but `workout get` and `routine get` can return decimal `distance_meters`. The recipes round them, so even an update that does not touch a distance can change 125.25 m to 125 m. Before you ask for approval, list the values that will change and show them to the user:
+
+```bash
+jq -r '.exercises[] | .title as $ex | .sets[]
+       | select(.distance_meters != null and .distance_meters != (.distance_meters | round))
+       | "\($ex) set \(.index): \(.distance_meters) m -> \(.distance_meters | round) m"' "$src"
+```
+
+If the list is empty, no distance changes.
+
+## Before you write
+
+The recipes edit a snapshot. If the user changed the same workout or routine in the Hevy app after you fetched it, the update overwrites that change. Right before the update, fetch it again and compare `updated_at` with the snapshot. This is a best-effort check: it fails on a missing (zero) timestamp, and it cannot catch an edit made in the seconds between this check and the update. Use `workout` or `routine` to match the update:
+
+```bash
+kind=routine   # or workout
+hevycli "$kind" get "$id" -o json \
+  | jq -e --slurpfile old "$src" '.updated_at as $now | ($now | startswith("0001-") | not) and $now == $old[0].updated_at' > /dev/null \
+  || { echo "the $kind changed since you fetched it; start over" >&2; exit 1; }
+```

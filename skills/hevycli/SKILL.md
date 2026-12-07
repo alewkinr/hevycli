@@ -134,22 +134,20 @@ To create a workout or routine:
 
 ### Updates replace the whole object
 
-`workout update` and `routine update` replace the full workout or routine. Any field or exercise that is not in the file is deleted.
+`workout update` and `routine update` replace the full workout or routine. Any exercise, set or set value that is not in the file is deleted. Exception: a routine update without `folder_id` keeps the routine in its current folder.
 
 `custom_metric` is an extra number on a set for templates that track something other than weight, reps, distance or time, for example floors or steps on a stair machine. Most strength workouts do not use it.
 
-- Workout update: you can build the payload from `workout get`. Use the recipe in `references/payloads.md`. First check two things:
-  - `workout get` does not return `custom_metric`. If the workout has exercises that use it, the update deletes those values. Warn the user.
-  - `workout get` can return decimal `distance_meters`, but the update requires whole numbers. Round them.
-- Routine update: do not build the payload from `routine get`. That output does not include routine `notes`, `rest_seconds`, `rep_range` or `custom_metric`, so an update deletes them. Do one of these:
-  - Use a full payload that you created earlier in this session.
-  - Ask the user for the full routine, including rest times and notes, and write a new payload.
+- Workout update: you can build the payload from `workout get`. Use the recipe in `references/payloads.md`. It keeps `custom_metric` and rounds `distance_meters` to whole meters, because the update accepts only whole numbers. `workout update` requires `is_private`, and `workout get` does not return it, so ask the user whether the workout is private before you run the update. Never guess: a wrong `false` makes a private workout public.
+- Routine update: you can build the payload from `routine get` with the routine recipe in `references/payloads.md`. It keeps `rest_seconds`, exercise `notes`, `custom_metric` and `rep_range`, and rounds `distance_meters` to whole meters. It leaves out `folder_id`, so the routine stays in its current folder; add `folder_id` only when the user asks to move it. `routine get` does not return routine-level `notes`, so an update built from it deletes them. Ask the user whether the routine has routine notes. If it does, do one of these instead:
+  - Use a full payload that you created earlier in this session, after checking that the routine has not changed since (see "Before you write" in `references/payloads.md`).
+  - Ask the user for the full routine, including its notes, and write a new payload.
   - Ask the user to make the change in the Hevy app.
 
 ## JSON output shapes
 
 - Folder IDs (`folder_id` on routines, `id` on folders) are integers. Routines without a folder omit `folder_id`. Folder commands accept only a positive integer ID.
-- `workout list`: `{"workouts": [...], "count": N}`. Each workout has `id`, `title`, `start_time`, `end_time` and `exercises[]`. Each exercise has `title`, `exercise_template_id`, `notes`, `superset_id` and `sets[]`. Each set has `type`, `weight_kg`, `reps`, `distance_meters`, `duration_seconds` and `rpe`.
+- `workout list`: `{"workouts": [...], "count": N}`. Each workout has `id`, `title`, `start_time`, `end_time` and `exercises[]`. Each exercise has `title`, `exercise_template_id`, `notes`, `superset_id` and `sets[]`. Each set has `type`, `weight_kg`, `reps`, `distance_meters`, `duration_seconds`, `custom_metric` and `rpe`; fields with no value are omitted.
 - `workout events`: `{"events": [...], "pagination": {"page", "page_count"}}`.
 - `exercise search`: `{"exercise_templates": [...], "count": N, "query": "..."}`.
 - `stats summary`: `period`, `workouts` (total, average and total duration), `volume` (`total_kg`, `average_per_workout_kg`), `exercises` (`unique_count`, `total_sets`, `most_frequent[]`), `consistency` (`workouts_per_week`, streaks).
