@@ -64,7 +64,7 @@ Use this skill for any request that touches the user's Hevy account, for example
 | All workouts | `hevycli workout list --all -o json` |
 | One workout with all sets | `hevycli workout get <id> -o json` |
 | Total workout count | `hevycli workout count -o json` |
-| Changes since a date | `hevycli workout events --since 2025-01-01 --page N -o json` (see "Pagination") |
+| Changes since a date | `hevycli workout events --since 2025-01-01 -o json`; `--all` instead of `--since` for all history (see "Pagination") |
 | Log a workout | `hevycli workout create --file w.json -o json` |
 | Edit a workout | `hevycli workout update <id> --file w.json -o json` |
 | Routines | `hevycli routine list --all [--folder <folder-id>] -o json`, `routine get <id> -o json` |
@@ -87,8 +87,11 @@ Run `hevycli <command> --help` for flags that are not in this table.
 - Always pass `--all` to `routine list` and `folder list`. Both lists are small, and a partial list gives wrong answers.
 - For `workout list`, the default page is enough for questions about recent workouts. Use `--all` for date ranges, counts and searches across the history.
 - `routine list --folder <id>` filters only the page it fetched. Always use it with `--all`.
-- `workout events` has no `--all`. Read `.pagination.page_count` from page 1. Then run `--page 2`, `--page 3`, and so on, up to that count. Combine the `events` arrays.
-- `workout events --type` filters only the page it fetched. Fetch all pages, then filter by `type` yourself.
+- `workout events` takes exactly one way to fetch: `--since DATE` (every event since that date), `--all` (every event in the history), or `--page`/`--limit` (one page of up to 10 events). They cannot be combined, and a bare `workout events` fails.
+- `--since` and `--all` fetch every page themselves, from page 1, 10 events per request. `--limit` accepts 1 to 10.
+- `workout events --since DATE` means midnight UTC on that date, not in the user's time zone. For "changes since a local day", pass the day before and drop events older than the local start of that day.
+- The Hevy API returns no events when `since` is omitted, despite its spec defaulting to 1970-01-01. The CLI sends `since=1970-01-01T00:00:00Z` for `--all` and `--page`/`--limit`, so this only matters if you call the API directly; it does not mean the user has no changes.
+- `workout events --type` filters the fetched events; with `--page` it filters only that page. Valid types are `updated` and `deleted`.
 
 ### Dates and time zones
 
@@ -147,8 +150,8 @@ To create a workout or routine:
 ## JSON output shapes
 
 - Folder IDs (`folder_id` on routines, `id` on folders) are integers. Routines without a folder omit `folder_id`. Folder commands accept only a positive integer ID.
-- `workout list`: `{"workouts": [...], "count": N}`. Each workout has `id`, `title`, `start_time`, `end_time` and `exercises[]`. Each exercise has `title`, `exercise_template_id`, `notes`, `superset_id` and `sets[]`. Each set has `type`, `weight_kg`, `reps`, `distance_meters`, `duration_seconds`, `custom_metric` and `rpe`; fields with no value are omitted.
-- `workout events`: `{"events": [...], "pagination": {"page", "page_count"}}`.
+- `workout list`: `{"workouts": [...], "count": N}`. Each workout has `id`, `title`, `start_time`, `end_time`, `routine_id` (when started from a routine) and `exercises[]`. Each exercise has `title`, `exercise_template_id`, `notes`, `superset_id` and `sets[]`. Each set has `type`, `weight_kg`, `reps`, `distance_meters`, `duration_seconds`, `custom_metric` and `rpe`; fields with no value are omitted.
+- `workout events`: `{"events": [...], "pagination": {"page", "page_count"}}`, newest first. An `updated` event is `{"type": "updated", "workout": {...}}` with the full workout (use `workout.updated_at` as the change time). A `deleted` event is `{"type": "deleted", "id", "deleted_at"}`. `page` is the last page fetched (an empty feed reports `page_count` 0). `--since` and `--all` are not a consistent snapshot: a workout changed while they are paging is kept once, with its latest event, and such changes can also make an event be skipped, so run the same command again and compare to reduce such gaps (this cannot rule them out). A deletion without `deleted_at` beats an update of the same workout, and events without a time are listed last. `-o plain` prints `type|workout_id|time`, with an empty time when a deleted event has no `deleted_at`.
 - `exercise search`: `{"exercise_templates": [...], "count": N, "query": "..."}`.
 - `stats summary`: `period`, `workouts` (total, average and total duration), `volume` (`total_kg`, `average_per_workout_kg`), `exercises` (`unique_count`, `total_sets`, `most_frequent[]`), `consistency` (`workouts_per_week`, streaks).
 - `stats progress`: `exercise`, `metric`, `unit`, `data_points[] {date, value}`, `analysis {starting_value, current_value, absolute_change, percent_change, trend}`.
