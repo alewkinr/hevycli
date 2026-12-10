@@ -67,7 +67,7 @@ Use this skill for any request that touches the user's Hevy account, for example
 | Changes since a date | `hevycli workout events --since 2025-01-01 -o json`; `--all` instead of `--since` for all history (see "Pagination") |
 | Log a workout | `hevycli workout create --file w.json -o json` |
 | Edit a workout | `hevycli workout update <id> --file w.json -o json` |
-| Routines | `hevycli routine list --all [--folder <folder-id>] -o json`, `routine get <id> -o json` |
+| Routines | `hevycli routine list --all -o json` or `--folder <folder-id>` for one folder (pages internally; not with `--all`), `routine get <id> -o json` |
 | Create a routine | `hevycli routine create --file r.json -o json` |
 | Folders | `hevycli folder list --all -o json`, `folder create "Name" -o json`, `folder update <id> --title "X" -o json`, `folder delete <id> --force` |
 | Find a template ID | `hevycli exercise search "incline press" [--muscle chest] [--equipment dumbbell] -o json` |
@@ -83,10 +83,16 @@ Run `hevycli <command> --help` for flags that are not in this table.
 
 ### Pagination
 
-- `workout list`, `routine list`, `folder list` and `exercise list` return at most 10 items per call. `--limit` above 10 has no effect and gives no warning. Use `--all` to get every page.
-- Always pass `--all` to `routine list` and `folder list`. Both lists are small, and a partial list gives wrong answers.
-- For `workout list`, the default page is enough for questions about recent workouts. Use `--all` for date ranges, counts and searches across the history.
-- `routine list --folder <id>` filters only the page it fetched. Always use it with `--all`.
+- A bare `workout list`, `routine list`, `folder list` or `exercise list` returns the first 10 items (in an interactive terminal, a bare `exercise list` opens a TUI instead; pass `-o json`, or set `output_format: json` or `HEVYCLI_OUTPUT_FORMAT=json`, for the list). Choose one fetch mode to get more; modes cannot be combined, and a combination is an error.
+- `--all`: every item, all pages. Use it for counts, searches and full lists. Pass it to `routine list` and `folder list`; a partial list gives wrong answers.
+- `--page N --limit M`: one page. `--limit` is 1 to 10 (1 to 100 for `exercise list`). Out-of-range values are rejected with an error, not clamped.
+- `routine list --folder <id>`: every routine in that folder; it pages internally. Do not combine with `--all`, `--page` or `--limit`.
+- `workout list --since DATE --until DATE`: every workout in the range; it pages internally. Do not combine with `--all`, `--page` or `--limit`. `--since` stops paging after the first page holding an older workout, relying on the API's newest-first order.
+- For `workout list`, the default page is enough for questions about recent workouts.
+- An empty result gives an empty list, for example `{"workouts": [], "count": 0}`, not an error.
+- In a terminal, a bare `exercise list` opens a TUI unless `-o json`, config `output_format: json`, `HEVYCLI_OUTPUT_FORMAT=json`, or `--all`/`--page`/`--limit` is given.
+- Fetching every page (`--all`, `--since`/`--until`, `--folder`) is not a consistent snapshot: an item added while paging can shift another onto the next page (returned once) and an item can be missed. Run the command again to check; this cannot be ruled out.
+- Date-range results are sorted newest first. `--until` alone scans every page; `--since` stops early.
 - `workout events` takes exactly one way to fetch: `--since DATE` (every event since that date), `--all` (every event in the history), or `--page`/`--limit` (one page of up to 10 events). They cannot be combined, and a bare `workout events` fails.
 - `--since` and `--all` fetch every page themselves, from page 1, 10 events per request. `--limit` accepts 1 to 10.
 - `workout events --since DATE` means midnight UTC on that date, not in the user's time zone. For "changes since a local day", pass the day before and drop events older than the local start of that day.
@@ -95,12 +101,12 @@ Run `hevycli <command> --help` for flags that are not in this table.
 
 ### Dates and time zones
 
-- `--since` and `--until` filter only the workouts that the command fetched. Without `--all`, a date filter sees only the 10 most recent workouts. Always use `--all` with date filters.
+- `workout list --since` and `--until` page through the history themselves, so a date filter sees every workout in the range. Do not add `--all`.
 - The date flags use UTC midnight. Hevy stores `start_time` in UTC. A workout at 9 pm Pacific on July 18 has a UTC date of July 19.
-- An invalid date (not `YYYY-MM-DD`) is ignored without an error.
+- An invalid date (not `YYYY-MM-DD`) is an error.
 - For a calendar range in the user's time zone, do this:
   1. Widen the range by one day on each side.
-  2. Run `workout list --all --since <start-1> --until <end+1> -o json`.
+  2. Run `workout list --since <start-1> --until <end+1> -o json`.
   3. Convert each `start_time` to the user's time zone.
   4. Keep only the workouts inside the requested range.
 - If you do not know the user's time zone, use the system time zone (`date +%Z`) and say which one you used.

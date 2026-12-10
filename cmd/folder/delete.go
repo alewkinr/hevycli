@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -43,7 +42,7 @@ func init() {
 }
 
 func runFolderDelete(cmd *cobra.Command, args []string) error {
-	cfg, err := config.Load("")
+	cfg, err := config.Load(cmdutil.ConfigPath(cmd))
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
@@ -68,19 +67,7 @@ func runFolderDelete(cmd *cobra.Command, args []string) error {
 			Placeholder: "Search folders...",
 			Help:        "Type to filter by folder title",
 			LoadFunc: func() ([]prompt.SelectOption, error) {
-				folders, err := client.GetRoutineFolders(1, 20)
-				if err != nil {
-					return nil, err
-				}
-				options := make([]prompt.SelectOption, len(folders.RoutineFolders))
-				for i, f := range folders.RoutineFolders {
-					options[i] = prompt.SelectOption{
-						ID:          strconv.Itoa(f.ID),
-						Title:       f.Title,
-						Description: fmt.Sprintf("Index: %d", f.Index),
-					}
-				}
-				return options, nil
+				return loadFolderOptions(client)
 			},
 		})
 		if err != nil {
