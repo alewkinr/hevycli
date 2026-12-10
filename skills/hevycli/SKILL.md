@@ -83,13 +83,16 @@ Run `hevycli <command> --help` for flags that are not in this table.
 
 ### Pagination
 
-- A bare `workout list`, `routine list`, `folder list` or `exercise list` returns the first 10 items. Choose one fetch mode to get more; modes cannot be combined, and a combination is an error.
+- A bare `workout list`, `routine list`, `folder list` or `exercise list` returns the first 10 items (in an interactive terminal, a bare `exercise list` opens a TUI instead; pass `-o json`, or set `output_format: json` or `HEVYCLI_OUTPUT_FORMAT=json`, for the list). Choose one fetch mode to get more; modes cannot be combined, and a combination is an error.
 - `--all`: every item, all pages. Use it for counts, searches and full lists. Pass it to `routine list` and `folder list`; a partial list gives wrong answers.
 - `--page N --limit M`: one page. `--limit` is 1 to 10 (1 to 100 for `exercise list`). Out-of-range values are rejected with an error, not clamped.
 - `routine list --folder <id>`: every routine in that folder; it pages internally. Do not combine with `--all`, `--page` or `--limit`.
 - `workout list --since DATE --until DATE`: every workout in the range; it pages internally. Do not combine with `--all`, `--page` or `--limit`. `--since` stops paging after the first page holding an older workout, relying on the API's newest-first order.
 - For `workout list`, the default page is enough for questions about recent workouts.
-- An empty result is `[]` (JSON `count` 0), not an error.
+- An empty result gives an empty list, for example `{"workouts": [], "count": 0}`, not an error.
+- In a terminal, a bare `exercise list` opens a TUI unless `-o json`, config `output_format: json`, `HEVYCLI_OUTPUT_FORMAT=json`, or `--all`/`--page`/`--limit` is given.
+- Fetching every page (`--all`, `--since`/`--until`, `--folder`) is not a consistent snapshot: an item added while paging can shift another onto the next page (returned once) and an item can be missed. Run the command again to check; this cannot be ruled out.
+- Date-range results are sorted newest first. `--until` alone scans every page; `--since` stops early.
 - `workout events` takes exactly one way to fetch: `--since DATE` (every event since that date), `--all` (every event in the history), or `--page`/`--limit` (one page of up to 10 events). They cannot be combined, and a bare `workout events` fails.
 - `--since` and `--all` fetch every page themselves, from page 1, 10 events per request. `--limit` accepts 1 to 10.
 - `workout events --since DATE` means midnight UTC on that date, not in the user's time zone. For "changes since a local day", pass the day before and drop events older than the local start of that day.
