@@ -36,7 +36,7 @@ Use this skill for any request that touches the user's Hevy account, for example
    | `RATE_LIMITED` | 4 | Too many requests (HTTP 429). | Wait 60 seconds (`sleep 60`), then retry. Do not tell the user. |
    | `API_ERROR` | 1 | Any other HTTP error. The message has the status and the API response body. | Report the error to the user. Wait for the user to tell you what to do. |
    | `NETWORK_ERROR` | 5 | Connection failure. | Report the error to the user. |
-   | `DECODE_ERROR` | 1 | The CLI could not decode the API response. | Report the error to the user. Do not retry. |
+   | `DECODE_ERROR` | 1 | The CLI could not decode the API response. | Report the error to the user. Do not retry. After a `create` or `update`, the write may have been applied: check with `get` or `list` before you run it again. |
 
 5. Expect plain text from some commands, even with `-o json`:
    - `workout delete`, `routine delete`, `folder delete` print a text confirmation.
