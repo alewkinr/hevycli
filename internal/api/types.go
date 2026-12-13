@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -421,9 +423,85 @@ type WorkoutResponse struct {
 	Workout Workout `json:"workout"`
 }
 
+// UnmarshalJSON accepts every shape the write endpoints are documented or
+// observed to return: {"workout": {...}}, {"workout": [{...}]} (the spec for
+// POST) and a bare workout object (the spec for PUT). A response without a
+// workout ID is an error, so an empty record cannot pass for a successful write.
+func (r *WorkoutResponse) UnmarshalJSON(data []byte) error {
+	var wrapper struct {
+		Workout json.RawMessage `json:"workout"`
+	}
+	if err := json.Unmarshal(data, &wrapper); err != nil {
+		return err
+	}
+	raw := wrapper.Workout
+	if missing(raw) {
+		raw = data // bare workout
+	}
+	var w Workout
+	if err := decodeOne(raw, &w); err != nil {
+		return fmt.Errorf("workout response %w", err)
+	}
+	if w.ID == "" {
+		return errors.New(`workout response has no "workout" or "id"`)
+	}
+	r.Workout = w
+	return nil
+}
+
 // RoutineResponse represents the response from POST/PUT /routines
 type RoutineResponse struct {
 	Routine Routine `json:"routine"`
+}
+
+// UnmarshalJSON accepts {"routine": {...}} (the spec) and {"routine": [{...}]}
+// (what the API returns for create and update; see obay/hevycli#2 and #6). A
+// response without a routine ID is an error, so an empty record cannot pass for
+// a successful write.
+func (r *RoutineResponse) UnmarshalJSON(data []byte) error {
+	var wrapper struct {
+		Routine json.RawMessage `json:"routine"`
+	}
+	if err := json.Unmarshal(data, &wrapper); err != nil {
+		return err
+	}
+	if missing(wrapper.Routine) {
+		return errors.New(`routine response has no "routine"`)
+	}
+	var rt Routine
+	if err := decodeOne(wrapper.Routine, &rt); err != nil {
+		return fmt.Errorf("routine response %w", err)
+	}
+	if rt.ID == "" {
+		return errors.New(`routine response has no "id"`)
+	}
+	r.Routine = rt
+	return nil
+}
+
+// decodeOne decodes raw into v. raw is either a JSON object or an array
+// holding exactly one object; write endpoints have returned both shapes.
+// Errors read as a continuation of "<type> response", for example
+// "has 2 items, want 1".
+func decodeOne(raw json.RawMessage, v any) error {
+	trimmed := bytes.TrimLeft(raw, " \t\r\n")
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		if err := json.Unmarshal(raw, v); err != nil {
+			return fmt.Errorf("decode: %w", err)
+		}
+		return nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+	if len(items) != 1 {
+		return fmt.Errorf("has %d items, want 1", len(items))
+	}
+	if err := json.Unmarshal(items[0], v); err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+	return nil
 }
 
 // RoutineFolderResponse represents the response from POST /routine_folders
