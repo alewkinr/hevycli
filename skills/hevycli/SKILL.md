@@ -24,19 +24,19 @@ Use this skill for any request that touches the user's Hevy account, for example
 ## Must-apply rules
 
 1. Pass `-o json` to every data command. JSON is the only stable format.
-2. Check the exit status before you parse. Exit `0` means success. Parse stdout as JSON only after success. Any failure exits `1`.
+2. Check the exit status before you parse. Exit `0` means success. Parse stdout as JSON only after success. Any non-zero exit is a failure: `3` authentication, `4` rate limited, `5` network, `6` not found, `1` anything else.
 3. Do not treat stderr as failure. Stats commands write `Fetching workout data...` to stderr when they succeed.
-4. On failure, read the code inside the `message` of the stderr JSON `{"error": {"message": "..."}}`, and act on it:
+4. On failure, read `error.code` from the stderr JSON `{"error": {"code": "...", "message": "..."}}`, and act on it. Errors that do not come from the API, such as an invalid argument, have no `code`; report the `message` to the user.
 
-   | Code | Meaning | Action |
-   |---|---|---|
-   | `INVALID_API_KEY` | Key missing or wrong (HTTP 401). | Ask the user to check the API key and authenticate the CLI again: `hevycli config set api-key <key>`, or export `HEVYCLI_API_KEY`. A key is at https://hevy.com/settings?developer. Do not guess a key. |
-   | `FORBIDDEN` | No access to the resource (HTTP 403). | Ask the user to check the permissions of the key. The API requires Hevy Pro. |
-   | `NOT_FOUND` | The ID does not exist. | Get the correct ID from the matching `list` command, then try again with that ID. |
-   | `RATE_LIMITED` | Too many requests (HTTP 429). | Wait 60 seconds (`sleep 60`), then retry. Do not tell the user. |
-   | `API_ERROR` | Any other HTTP error. The message has the status and the API response body. | Report the error to the user. Wait for the user to tell you what to do. |
-   | `NETWORK_ERROR` | Connection failure. | Report the error to the user. |
-   | `DECODE_ERROR` | The CLI could not decode the API response. | Report the error to the user. Do not retry. |
+   | Code | Exit | Meaning | Action |
+   |---|---|---|---|
+   | `INVALID_API_KEY` | 3 | Key missing or wrong (HTTP 401). | Ask the user to check the API key and authenticate the CLI again: `hevycli config set api-key <key>`, or export `HEVYCLI_API_KEY`. A key is at https://hevy.com/settings?developer. Do not guess a key. |
+   | `FORBIDDEN` | 1 | No access to the resource (HTTP 403). | Ask the user to check the permissions of the key. The API requires Hevy Pro. |
+   | `NOT_FOUND` | 6 | The ID does not exist. | Get the correct ID from the matching `list` command, then try again with that ID. |
+   | `RATE_LIMITED` | 4 | Too many requests (HTTP 429). | Wait 60 seconds (`sleep 60`), then retry. Do not tell the user. |
+   | `API_ERROR` | 1 | Any other HTTP error. The message has the status and the API response body. | Report the error to the user. Wait for the user to tell you what to do. |
+   | `NETWORK_ERROR` | 5 | Connection failure. | Report the error to the user. |
+   | `DECODE_ERROR` | 1 | The CLI could not decode the API response. | Report the error to the user. Do not retry. |
 
 5. Expect plain text from some commands, even with `-o json`:
    - `workout delete`, `routine delete`, `folder delete` print a text confirmation.
