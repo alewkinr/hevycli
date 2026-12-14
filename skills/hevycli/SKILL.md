@@ -10,7 +10,7 @@ Use this skill for any request that touches the user's Hevy account, for example
 
 - Read history: "what did I lift last week", "how many workouts did I do in July".
 - Track progress: "how is my bench progressing", "show my PRs".
-- Change data: "log this workout", "build me a push/pull/legs routine", "rename my folder".
+- Change data: "log this workout", "build me a push/pull/legs routine", "put this routine in a new folder".
 - Look up exercises: "find the template ID for incline dumbbell press".
 
 ## Terms
@@ -54,7 +54,8 @@ Use this skill for any request that touches the user's Hevy account, for example
 - Weights in JSON are always kilograms: `weight_kg` in workouts and routines, `"unit": "kg"` in stats. Report weights in kilograms.
 - Round weights when you report them. Stored values have float noise, for example `47.62725549074217`.
 - Write kilograms in payloads. If the user gives pounds, convert them to kg (1 lb = 0.45359237 kg).
-- Distances are meters, durations are seconds, timestamps are RFC 3339 in UTC (`2025-03-01T04:30:00Z`).
+- Distances are meters, durations are seconds, timestamps are RFC 3339 in UTC (`2025-03-01T04:30:00Z`). Dates the CLI computes, such as stats days and record dates, are local calendar dates.
+- `reps` and `duration_seconds` are whole numbers: the CLI rounds a decimal from the API to the nearest whole number.
 
 ## Command map
 
@@ -69,7 +70,7 @@ Use this skill for any request that touches the user's Hevy account, for example
 | Edit a workout | `hevycli workout update <id> --file w.json -o json` |
 | Routines | `hevycli routine list --all -o json` or `--folder <folder-id>` for one folder (pages internally; not with `--all`), `routine get <id> -o json` |
 | Create a routine | `hevycli routine create --file r.json -o json` |
-| Folders | `hevycli folder list --all -o json`, `folder create "Name" -o json`, `folder update <id> --title "X" -o json` |
+| Folders | `hevycli folder list --all -o json`, `folder create "Name" -o json` |
 | Find a template ID | `hevycli exercise search "incline press" [--muscle chest] [--equipment dumbbell] -o json` |
 | Template details | `hevycli exercise get <template-id> -o json` |
 | Custom template | `hevycli exercise create --title "..." --type weight_reps --muscle chest --equipment machine -o json` |
@@ -95,21 +96,20 @@ Run `hevycli <command> --help` for flags that are not in this table.
 - Date-range results are sorted newest first. `--until` alone scans every page; `--since` stops early.
 - `workout events` takes exactly one way to fetch: `--since DATE` (every event since that date), `--all` (every event in the history), or `--page`/`--limit` (one page of up to 10 events). They cannot be combined, and a bare `workout events` fails.
 - `--since` and `--all` fetch every page themselves, from page 1, 10 events per request. `--limit` accepts 1 to 10.
-- `workout events --since DATE` means midnight UTC on that date, not in the user's time zone. For "changes since a local day", pass the day before and drop events older than the local start of that day.
+- `workout events --since DATE` means local midnight on that date, in the system time zone.
 - The Hevy API returns no events when `since` is omitted, despite its spec defaulting to 1970-01-01. The CLI sends `since=1970-01-01T00:00:00Z` for `--all` and `--page`/`--limit`, so this only matters if you call the API directly; it does not mean the user has no changes.
 - `workout events --type` filters the fetched events; with `--page` it filters only that page. Valid types are `updated` and `deleted`.
 
 ### Dates and time zones
 
 - `workout list --since` and `--until` page through the history themselves, so a date filter sees every workout in the range. Do not add `--all`.
-- The date flags use UTC midnight. Hevy stores `start_time` in UTC. A workout at 9 pm Pacific on July 18 has a UTC date of July 19.
+- The date flags use the system's local time zone: `--since` starts at local midnight and `--until` includes the whole local day. JSON `start_time` stays in UTC, so a workout at 9 pm Pacific on July 18 shows `2025-07-19T04:00:00Z` but is returned for `--since 2025-07-18 --until 2025-07-18` on a Pacific system.
 - An invalid date (not `YYYY-MM-DD`) is an error.
-- For a calendar range in the user's time zone, do this:
+- When the user's time zone is the system time zone (`date +%Z`), pass their dates directly. When it differs, for example on a remote machine, do this:
   1. Widen the range by one day on each side.
   2. Run `workout list --since <start-1> --until <end+1> -o json`.
   3. Convert each `start_time` to the user's time zone.
   4. Keep only the workouts inside the requested range.
-- If you do not know the user's time zone, use the system time zone (`date +%Z`) and say which one you used.
 
 ### Exercise names
 

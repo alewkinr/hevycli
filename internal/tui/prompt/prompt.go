@@ -35,13 +35,13 @@ func TextInput(title, placeholder, help string) (string, error) {
 
 // textInputModel is the Bubble Tea model for text input
 type textInputModel struct {
-	title       string
-	help        string
-	textInput   textinput.Model
-	value       string
-	cancelled   bool
-	width       int
-	height      int
+	title     string
+	help      string
+	textInput textinput.Model
+	value     string
+	cancelled bool
+	width     int
+	height    int
 }
 
 func newTextInputModel(title, placeholder, help string) textInputModel {
@@ -293,17 +293,17 @@ func (m searchSelectModel) result() (*SelectOption, error) {
 
 // searchSelectModel is the model for search and select
 type searchSelectModel struct {
-	config      SearchSelectConfig
-	textInput   textinput.Model
-	list        list.Model
-	allOptions  []SelectOption
-	filtered    []SelectOption
-	loading     bool
-	loadErr     error
-	selected    *SelectOption
-	cancelled   bool
-	width       int
-	height      int
+	config     SearchSelectConfig
+	textInput  textinput.Model
+	list       list.Model
+	allOptions []SelectOption
+	filtered   []SelectOption
+	loading    bool
+	loadErr    error
+	selected   *SelectOption
+	cancelled  bool
+	width      int
+	height     int
 }
 
 func newSearchSelectModel(config SearchSelectConfig) searchSelectModel {

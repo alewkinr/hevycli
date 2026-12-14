@@ -53,18 +53,18 @@ type SummaryStats struct {
 		TotalDurationHours     float64 `json:"total_duration_hours"`
 	} `json:"workouts"`
 	Volume struct {
-		TotalKg            float64 `json:"total_kg"`
-		AveragePerWorkout  float64 `json:"average_per_workout_kg"`
+		TotalKg           float64 `json:"total_kg"`
+		AveragePerWorkout float64 `json:"average_per_workout_kg"`
 	} `json:"volume"`
 	Exercises struct {
-		UniqueCount   int                 `json:"unique_count"`
-		TotalSets     int                 `json:"total_sets"`
-		MostFrequent  []ExerciseFrequency `json:"most_frequent"`
+		UniqueCount  int                 `json:"unique_count"`
+		TotalSets    int                 `json:"total_sets"`
+		MostFrequent []ExerciseFrequency `json:"most_frequent"`
 	} `json:"exercises"`
 	Consistency struct {
-		WorkoutsPerWeek    float64 `json:"workouts_per_week"`
-		LongestStreakDays  int     `json:"longest_streak_days"`
-		CurrentStreakDays  int     `json:"current_streak_days"`
+		WorkoutsPerWeek   float64 `json:"workouts_per_week"`
+		LongestStreakDays int     `json:"longest_streak_days"`
+		CurrentStreakDays int     `json:"current_streak_days"`
 	} `json:"consistency"`
 }
 
@@ -168,8 +168,9 @@ func computeSummaryStats(workouts []api.Workout, start, end time.Time) SummarySt
 		duration := w.EndTime.Sub(w.StartTime).Minutes()
 		totalDurationMinutes += duration
 
-		// Track workout dates for streak calculation
-		workoutDates[w.StartTime.Format("2006-01-02")] = true
+		// Track workout dates for streak calculation. Days are local calendar
+		// days, matching the local "today" the streak counts back from.
+		workoutDates[w.StartTime.Local().Format("2006-01-02")] = true
 
 		// Process exercises
 		for _, ex := range w.Exercises {
@@ -275,8 +276,13 @@ func calculateStreaks(workoutDates map[string]bool, endDate time.Time) (longest,
 		return longestStreak, 0
 	}
 
+	// A streak is still current when the last workout was yesterday, so start
+	// counting there when today has no workout yet.
 	currentActiveStreak := 0
 	checkDate := endDate
+	if !workoutDates[today] {
+		checkDate = endDate.AddDate(0, 0, -1)
+	}
 	for {
 		dateStr := checkDate.Format("2006-01-02")
 		if workoutDates[dateStr] {

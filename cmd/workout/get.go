@@ -92,7 +92,7 @@ func runGet(cmd *cobra.Command, args []string) error {
 func printWorkoutDetails(w *api.Workout, cfg *config.Config, formatter output.Formatter) {
 	fmt.Printf("Workout: %s\n", w.Title)
 	fmt.Printf("ID: %s\n", w.ID)
-	fmt.Printf("Date: %s\n", w.StartTime.Format(cfg.Display.DateFormat+" "+cfg.Display.TimeFormat))
+	fmt.Printf("Date: %s\n", w.StartTime.Local().Format(cfg.Display.DateFormat+" "+cfg.Display.TimeFormat))
 	fmt.Printf("Duration: %s\n", formatDuration(w.Duration()))
 
 	if w.Description != "" {
@@ -116,14 +116,7 @@ func printWorkoutDetails(w *api.Workout, cfg *config.Config, formatter output.Fo
 			setNum := fmt.Sprintf("%d", set.Index+1)
 			setType := string(set.SetType)
 
-			weight := "-"
-			if set.WeightKg != nil {
-				if cfg.Display.Units == "imperial" {
-					weight = fmt.Sprintf("%.1f lbs", *set.WeightKg*2.20462)
-				} else {
-					weight = fmt.Sprintf("%.1f kg", *set.WeightKg)
-				}
-			}
+			weight := output.FormatWeight(set.WeightKg, cfg.Display.Units)
 
 			reps := "-"
 			if set.Reps != nil {

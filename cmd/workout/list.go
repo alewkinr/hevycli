@@ -43,7 +43,8 @@ one of:
 --all, --since/--until and --page/--limit cannot be combined with each other.
 --since and --until may be combined.
 
-Dates are YYYY-MM-DD at UTC midnight. --until includes the whole day.
+Dates are YYYY-MM-DD in your local time zone. --since starts at local
+midnight; --until includes the whole local day.
 --since relies on the API returning workouts newest first: it stops paging
 after the first page that holds a workout older than the date.
 
@@ -72,8 +73,8 @@ func registerListFlags(cmd *cobra.Command) {
 	flags.IntVar(&listPage, "page", 1, "Fetch one page: page number")
 	flags.IntVar(&listLimit, "limit", maxListPageSize, "Fetch one page: workouts per page (1-10)")
 	flags.BoolVar(&listAll, "all", false, "Fetch every workout")
-	flags.StringVar(&listSince, "since", "", "Fetch every workout since date (YYYY-MM-DD, UTC)")
-	flags.StringVar(&listUntil, "until", "", "Fetch every workout until the end of date (YYYY-MM-DD, UTC)")
+	flags.StringVar(&listSince, "since", "", "Fetch every workout since date (YYYY-MM-DD, local time)")
+	flags.StringVar(&listUntil, "until", "", "Fetch every workout until the end of date (YYYY-MM-DD, local time)")
 
 	cmd.MarkFlagsMutuallyExclusive("all", "page")
 	cmd.MarkFlagsMutuallyExclusive("all", "limit")
@@ -85,8 +86,26 @@ func registerListFlags(cmd *cobra.Command) {
 	cmd.MarkFlagsMutuallyExclusive("until", "limit")
 }
 
-// day is the length of the --until day, which the range includes whole.
-const day = 24 * time.Hour
+// localDayStart parses a YYYY-MM-DD date and returns the first instant of
+// that day in the local time zone. offsetDays shifts the date first, so
+// localDayStart(d, 1) is the start of the following day.
+//
+// Where a DST change skips midnight (for example America/Santiago),
+// time.Date can return an instant that is still on the previous local day.
+// The day then starts at the zone transition, its first valid instant.
+func localDayStart(date string, offsetDays int) (time.Time, error) {
+	d, err := time.Parse(dateLayout, date)
+	if err != nil {
+		return time.Time{}, err
+	}
+	want := time.Date(d.Year(), d.Month(), d.Day()+offsetDays, 0, 0, 0, 0, time.UTC)
+	t := time.Date(want.Year(), want.Month(), want.Day(), 0, 0, 0, 0, time.Local)
+	if y, m, day := t.Date(); y != want.Year() || m != want.Month() || day != want.Day() {
+		_, end := t.ZoneBounds()
+		t = end
+	}
+	return t, nil
+}
 
 // listOptions are the parsed fetch options of workout list.
 type listOptions struct {
@@ -100,7 +119,7 @@ type listOptions struct {
 // only when its has flag is set, so any valid date works as a bound.
 type dateRange struct {
 	since    time.Time
-	until    time.Time // exclusive: midnight after the --until day
+	until    time.Time // exclusive: local midnight after the --until day
 	hasSince bool
 	hasUntil bool
 }
@@ -110,18 +129,18 @@ type dateRange struct {
 func parseDateRange(since string, sinceSet bool, until string, untilSet bool) (dateRange, error) {
 	var r dateRange
 	if sinceSet {
-		t, err := time.Parse(dateLayout, since)
+		t, err := localDayStart(since, 0)
 		if err != nil {
 			return r, fmt.Errorf("invalid --since %q: use YYYY-MM-DD", since)
 		}
 		r.since, r.hasSince = t, true
 	}
 	if untilSet {
-		t, err := time.Parse(dateLayout, until)
+		t, err := localDayStart(until, 1)
 		if err != nil {
 			return r, fmt.Errorf("invalid --until %q: use YYYY-MM-DD", until)
 		}
-		r.until, r.hasUntil = t.Add(day), true
+		r.until, r.hasUntil = t, true
 	}
 	if r.hasSince && r.hasUntil && !r.since.Before(r.until) {
 		return r, fmt.Errorf("--since %s is after --until %s", since, until)
@@ -279,7 +298,7 @@ func runList(cmd *cobra.Command, args []string) error {
 
 		for _, w := range allWorkouts {
 			duration := formatDuration(w.Duration())
-			date := w.StartTime.Format(cfg.Display.DateFormat)
+			date := w.StartTime.Local().Format(cfg.Display.DateFormat)
 			table.AddRow(
 				w.ID,
 				truncateString(w.Title, 30),
@@ -304,7 +323,7 @@ func runList(cmd *cobra.Command, args []string) error {
 }
 
 // filterByDate returns the workouts that start within the date range:
-// at or after since, and before the midnight following the until day.
+// at or after since, and before the local midnight following the until day.
 func filterByDate(workouts []api.Workout, r dateRange) []api.Workout {
 	var filtered []api.Workout
 	for _, w := range workouts {

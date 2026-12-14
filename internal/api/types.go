@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -66,6 +67,33 @@ type Set struct {
 	// RepRange is only returned for routine sets.
 	RepRange *RepRange `json:"rep_range,omitempty"`
 	RPE      *float64  `json:"rpe,omitempty"`
+}
+
+// UnmarshalJSON rounds a decimal reps or duration_seconds to the nearest whole
+// number. The API spec declares both as numbers, so a value such as 45.5 is
+// valid, but the CLI and the update requests use whole numbers.
+func (s *Set) UnmarshalJSON(data []byte) error {
+	type plain Set // a defined type, so this UnmarshalJSON is not called again
+	aux := struct {
+		*plain
+		Reps            *float64 `json:"reps"`
+		DurationSeconds *float64 `json:"duration_seconds"`
+	}{plain: (*plain)(s)}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	s.Reps = roundToInt(aux.Reps)
+	s.DurationSeconds = roundToInt(aux.DurationSeconds)
+	return nil
+}
+
+// roundToInt rounds *f half away from zero, or returns nil for nil.
+func roundToInt(f *float64) *int {
+	if f == nil {
+		return nil
+	}
+	n := int(math.Round(*f))
+	return &n
 }
 
 // SetType represents the type of set
@@ -208,8 +236,8 @@ func (r *RoutinesResponse) UnmarshalJSON(data []byte) error {
 
 // RoutineFoldersResponse represents the /routine_folders endpoint response
 type RoutineFoldersResponse struct {
-	Page          int             `json:"page"`
-	PageCount     int             `json:"page_count"`
+	Page           int             `json:"page"`
+	PageCount      int             `json:"page_count"`
 	RoutineFolders []RoutineFolder `json:"routine_folders"`
 }
 
@@ -408,16 +436,6 @@ type CreateRoutineFolderData struct {
 	Title string `json:"title"`
 }
 
-// UpdateRoutineFolderRequest represents the request body for PUT /routine_folders/{id}
-type UpdateRoutineFolderRequest struct {
-	RoutineFolder UpdateRoutineFolderData `json:"routine_folder"`
-}
-
-// UpdateRoutineFolderData represents the folder data for update
-type UpdateRoutineFolderData struct {
-	Title string `json:"title"`
-}
-
 // WorkoutResponse represents the response from POST/PUT /workouts
 type WorkoutResponse struct {
 	Workout Workout `json:"workout"`
@@ -515,14 +533,14 @@ type RoutineFolderResponse struct {
 type ExerciseType string
 
 const (
-	ExerciseTypeWeightReps           ExerciseType = "weight_reps"
-	ExerciseTypeRepsOnly             ExerciseType = "reps_only"
-	ExerciseTypeBodyweightReps       ExerciseType = "bodyweight_reps"
-	ExerciseTypeBodyweightAssisted   ExerciseType = "bodyweight_assisted_reps"
-	ExerciseTypeDuration             ExerciseType = "duration"
-	ExerciseTypeWeightDuration       ExerciseType = "weight_duration"
-	ExerciseTypeDistanceDuration     ExerciseType = "distance_duration"
-	ExerciseTypeShortDistanceWeight  ExerciseType = "short_distance_weight"
+	ExerciseTypeWeightReps          ExerciseType = "weight_reps"
+	ExerciseTypeRepsOnly            ExerciseType = "reps_only"
+	ExerciseTypeBodyweightReps      ExerciseType = "bodyweight_reps"
+	ExerciseTypeBodyweightAssisted  ExerciseType = "bodyweight_assisted_reps"
+	ExerciseTypeDuration            ExerciseType = "duration"
+	ExerciseTypeWeightDuration      ExerciseType = "weight_duration"
+	ExerciseTypeDistanceDuration    ExerciseType = "distance_duration"
+	ExerciseTypeShortDistanceWeight ExerciseType = "short_distance_weight"
 )
 
 // MuscleGroup represents muscle groups for exercises

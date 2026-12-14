@@ -179,6 +179,8 @@ If the list is empty, no distance changes.
 
 ## Before you write
 
+`get` rounds a decimal `reps` or `duration_seconds` to a whole number, so an update built from `get` writes the rounded value back, even when the user only changed other fields. Decimals are rare; if the user mentions one, warn them before the update.
+
 The recipes edit a snapshot. If the user changed the same workout or routine in the Hevy app after you fetched it, the update overwrites that change. Right before the update, fetch it again and compare `updated_at` with the snapshot. This is a best-effort check: it fails on a missing (zero) timestamp, and it cannot catch an edit made in the seconds between this check and the update. Use `workout` or `routine` to match the update:
 
 ```bash

@@ -36,7 +36,7 @@ var eventsCmd = &cobra.Command{
 
 Choose exactly one way to fetch them:
 
-  --since DATE      every event since DATE (YYYY-MM-DD), all pages
+  --since DATE      every event since local midnight of DATE (YYYY-MM-DD), all pages
   --all             every event in your history, all pages
   --page, --limit   one page of your history (up to 10 events per page)
 
@@ -50,8 +50,8 @@ event past a page boundary so that it is skipped. Running the same command
 again and comparing reduces such gaps but cannot rule them out. Events without
 a time are listed last.
 
-Plain output (-o plain) prints one event per line as type|workout_id|time.
-The time is empty for a deleted event without deleted_at.
+Plain output (-o plain) prints one event per line as type|workout_id|time, with
+the time in your local time zone. The time is empty for a deleted event without deleted_at.
 
 Examples:
   hevycli workout events --since 2024-01-01
@@ -70,7 +70,7 @@ func init() {
 // --page/--limit are three exclusive ways to fetch, and one is required.
 func registerEventsFlags(cmd *cobra.Command) {
 	flags := cmd.Flags()
-	flags.StringVar(&eventsSince, "since", "", "Fetch every event since date (YYYY-MM-DD)")
+	flags.StringVar(&eventsSince, "since", "", "Fetch every event since date (YYYY-MM-DD, local time)")
 	flags.BoolVar(&eventsAll, "all", false, "Fetch every event in your history")
 	flags.IntVar(&eventsPage, "page", 1, "Fetch one page: page number")
 	flags.IntVar(&eventsLimit, "limit", 10, "Fetch one page: events per page (1-10)")
@@ -96,7 +96,7 @@ func runEvents(cmd *cobra.Command, args []string) error {
 	// fetches from the start of your history.
 	var sinceTime time.Time
 	if eventsSince != "" {
-		t, err := time.Parse("2006-01-02", eventsSince)
+		t, err := localDayStart(eventsSince, 0)
 		if err != nil {
 			return fmt.Errorf("invalid date format, use YYYY-MM-DD: %w", err)
 		}
@@ -324,14 +324,14 @@ func sortEventsNewestFirst(events []api.WorkoutEvent) {
 	})
 }
 
-// formatEventTime formats the event's change time, or returns "" when the
+// formatEventTime formats the event's change time in the local time zone, or returns "" when the
 // event carries no time (a deleted event may omit deleted_at).
 func formatEventTime(e api.WorkoutEvent, layout string) string {
 	t := e.Time()
 	if t.IsZero() {
 		return ""
 	}
-	return t.Format(layout)
+	return t.Local().Format(layout)
 }
 
 // sanitizeCell replaces control characters with spaces, so a stored title
