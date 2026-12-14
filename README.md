@@ -10,7 +10,7 @@ A powerful command-line interface for the [Hevy](https://www.hevyapp.com/) fitne
 
 ## Features
 
-- **Full CRUD Operations** - Manage workouts, routines, exercises, and folders
+- **Read and write** - View, create and update workouts and routines; view and create folders and custom exercises. The Hevy API cannot delete anything or rename folders; do that in the Hevy app
 - **Analytics & Stats** - Track progress, view personal records, workout summaries
 - **Interactive TUI** - Terminal UI for workout sessions, exercise search, routine builder
 - **Multiple Output Formats** - JSON, table, and plain text for scripting
@@ -93,8 +93,9 @@ modes cannot be combined with each other:
 
 Caveats:
 
-- `--since` and `--until` are `YYYY-MM-DD` at midnight UTC, not midnight in your
-  time zone. `--until` includes the whole day. An invalid date is an error.
+- `--since` and `--until` are `YYYY-MM-DD` in your local time zone: `--since`
+  starts at local midnight, and `--until` includes the whole local day. An
+  invalid date is an error.
 - `--since` relies on the API returning workouts newest first, and stops
   paging after the first page that holds a workout older than the date.
 - In a terminal, a bare `exercise list` opens an interactive table. With
@@ -116,11 +117,7 @@ a local copy. Choose exactly one way to fetch: `--since DATE`, `--all`, or
 
 Caveats:
 
-- `--since DATE` means midnight UTC on that date, not midnight in your time
-  zone. West of UTC (for example US Pacific) it also returns changes from the
-  previous local evening; east of UTC it misses changes from the first hours
-  of that local day. For an exact local day, pass the day before and drop
-  events older than your local midnight.
+- `--since DATE` means local midnight on that date.
 - The Hevy API returns no events at all when `since` is omitted, although its
   spec says it defaults to 1970-01-01. hevycli works around this: `--all` and
   `--page`/`--limit` send `since=1970-01-01T00:00:00Z` explicitly. Keep this in
@@ -246,7 +243,7 @@ hevycli is designed for AI agent consumption:
 
 ```bash
 # Fetch workout history as structured JSON
-hevycli workout list --since 2024-12-01 --output json  # every workout since the date (UTC)
+hevycli workout list --since 2024-12-01 --output json  # every workout since local midnight of the date
 
 # Analyze exercise progress
 hevycli stats progress "Bench Press" --output json
@@ -261,12 +258,10 @@ hevycli workout create --file /tmp/workout.json --output json
 |------|---------|
 | 0 | Success |
 | 1 | General error |
-| 2 | Invalid arguments (reserved; argument errors currently exit 1) |
 | 3 | API authentication error |
 | 4 | API rate limit exceeded |
 | 5 | Network error |
 | 6 | Resource not found |
-| 7 | Validation error |
 
 ## Development
 
