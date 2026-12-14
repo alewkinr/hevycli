@@ -39,14 +39,14 @@ Use this skill for any request that touches the user's Hevy account, for example
    | `DECODE_ERROR` | 1 | The CLI could not decode the API response. | Report the error to the user. Do not retry. After a `create` or `update`, the write may have been applied: check with `get` or `list` before you run it again. |
 
 5. Expect plain text from some commands, even with `-o json`:
-   - `workout delete`, `routine delete`, `folder delete` print a text confirmation.
    - `stats records` prints `No personal records found.` when there are none.
    - `config show` always prints YAML.
    - A missing positional argument prints help text and an error.
+   - A command-line error (unknown command, unknown flag, bad flag value) prints plain `Error: ...` on stderr, not JSON, and exits `1`. Fix the command; do not retry it unchanged.
 6. Never run interactive commands. They wait for key presses that never come. The interactive commands are `workout start`, `routine builder`, `exercise interactive`, `config init`, and `config set` without a value.
 7. Supply every positional argument. In a terminal, a missing argument opens a picker.
-8. Get approval before every write. `create`, `update` and `delete` change the user's real training log. Show the user what you will send: title, exercises, sets. Run the command only after the user says yes.
-9. Pass `--force` to delete commands, but only after the user approves. Without it, the command asks for confirmation and waits.
+8. Get approval before every write. `create` and `update` change the user's real training log. Show the user what you will send: title, exercises, sets. Run the command only after the user says yes.
+9. hevycli cannot delete workouts, routines or folders: the Hevy API has no delete. When the user wants something deleted, tell them to delete it in the Hevy app.
 10. Do not repeat a write. If a write command returns an unclear result, list the data and check whether the write happened. A second `create` makes a duplicate.
 
 ## Units and formats
@@ -69,7 +69,7 @@ Use this skill for any request that touches the user's Hevy account, for example
 | Edit a workout | `hevycli workout update <id> --file w.json -o json` |
 | Routines | `hevycli routine list --all -o json` or `--folder <folder-id>` for one folder (pages internally; not with `--all`), `routine get <id> -o json` |
 | Create a routine | `hevycli routine create --file r.json -o json` |
-| Folders | `hevycli folder list --all -o json`, `folder create "Name" -o json`, `folder update <id> --title "X" -o json`, `folder delete <id> --force` |
+| Folders | `hevycli folder list --all -o json`, `folder create "Name" -o json`, `folder update <id> --title "X" -o json` |
 | Find a template ID | `hevycli exercise search "incline press" [--muscle chest] [--equipment dumbbell] -o json` |
 | Template details | `hevycli exercise get <template-id> -o json` |
 | Custom template | `hevycli exercise create --title "..." --type weight_reps --muscle chest --equipment machine -o json` |

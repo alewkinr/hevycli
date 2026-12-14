@@ -71,7 +71,6 @@ hevycli workout get <id>          # Get workout details
 hevycli workout count             # Get total workout count
 hevycli workout create --file w.json   # Create from JSON
 hevycli workout update <id> --file w.json  # Update workout
-hevycli workout delete <id>       # Delete workout
 hevycli workout start             # Start interactive session
 hevycli workout events --since 2025-01-01  # Changes (updates, deletes) since a date
 hevycli workout events --all      # All changes in your history
