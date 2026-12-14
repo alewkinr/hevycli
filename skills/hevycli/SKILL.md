@@ -70,7 +70,8 @@ Use this skill for any request that touches the user's Hevy account, for example
 | Edit a workout | `hevycli workout update <id> --file w.json -o json` |
 | Routines | `hevycli routine list --all -o json` or `--folder <folder-id>` for one folder (pages internally; not with `--all`), `routine get <id> -o json` |
 | Create a routine | `hevycli routine create --file r.json -o json` |
-| Folders | `hevycli folder list --all -o json`, `folder create "Name" -o json` |
+| Edit a routine | `hevycli routine update <id> --file r.json -o json` |
+| Folders | `hevycli folder list --all -o json`, `folder get <folder-id> -o json`, `folder create "Name" -o json` |
 | Find a template ID | `hevycli exercise search "incline press" [--muscle chest] [--equipment dumbbell] -o json` |
 | Template details | `hevycli exercise get <template-id> -o json` |
 | Custom template | `hevycli exercise create --title "..." --type weight_reps --muscle chest --equipment machine -o json` |
