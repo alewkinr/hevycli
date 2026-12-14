@@ -15,9 +15,9 @@ import (
 )
 
 var (
-	createFile      string
-	createTitle     string
-	createPrivate   bool
+	createFile    string
+	createTitle   string
+	createPrivate bool
 )
 
 var createCmd = &cobra.Command{
