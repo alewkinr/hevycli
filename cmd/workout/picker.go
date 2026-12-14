@@ -35,5 +35,5 @@ func workoutDescription(w api.Workout) string {
 	if len(id) > shortIDLen {
 		id = id[:shortIDLen]
 	}
-	return fmt.Sprintf("%s • %d exercises • %s", w.StartTime.Format("Jan 2, 2006 15:04"), len(w.Exercises), id)
+	return fmt.Sprintf("%s • %d exercises • %s", w.StartTime.Local().Format("Jan 2, 2006 15:04"), len(w.Exercises), id)
 }

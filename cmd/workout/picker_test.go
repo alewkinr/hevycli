@@ -39,6 +39,7 @@ func TestLoadWorkoutOptions(t *testing.T) {
 }
 
 func TestWorkoutDescription(t *testing.T) {
+	setLocal(t, time.UTC) // fixtures use UTC calendar days
 	morning := api.Workout{ID: "aaaaaaaa-1111", StartTime: time.Date(2026, 7, 1, 7, 30, 0, 0, time.UTC)}
 	evening := api.Workout{ID: "bbbbbbbb-2222", StartTime: time.Date(2026, 7, 1, 18, 45, 0, 0, time.UTC)}
 

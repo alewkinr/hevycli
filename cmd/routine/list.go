@@ -198,7 +198,7 @@ func runList(cmd *cobra.Command, args []string) error {
 				folder = strconv.Itoa(*r.FolderID)
 			}
 
-			updated := r.UpdatedAt.Format(cfg.Display.DateFormat)
+			updated := r.UpdatedAt.Local().Format(cfg.Display.DateFormat)
 
 			table.AddRow(
 				r.ID,

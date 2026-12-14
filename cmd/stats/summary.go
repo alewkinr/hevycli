@@ -168,8 +168,9 @@ func computeSummaryStats(workouts []api.Workout, start, end time.Time) SummarySt
 		duration := w.EndTime.Sub(w.StartTime).Minutes()
 		totalDurationMinutes += duration
 
-		// Track workout dates for streak calculation
-		workoutDates[w.StartTime.Format("2006-01-02")] = true
+		// Track workout dates for streak calculation. Days are local calendar
+		// days, matching the local "today" the streak counts back from.
+		workoutDates[w.StartTime.Local().Format("2006-01-02")] = true
 
 		// Process exercises
 		for _, ex := range w.Exercises {
@@ -275,8 +276,13 @@ func calculateStreaks(workoutDates map[string]bool, endDate time.Time) (longest,
 		return longestStreak, 0
 	}
 
+	// A streak is still current when the last workout was yesterday, so start
+	// counting there when today has no workout yet.
 	currentActiveStreak := 0
 	checkDate := endDate
+	if !workoutDates[today] {
+		checkDate = endDate.AddDate(0, 0, -1)
+	}
 	for {
 		dateStr := checkDate.Format("2006-01-02")
 		if workoutDates[dateStr] {

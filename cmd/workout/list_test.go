@@ -140,6 +140,7 @@ func ids(ws []api.Workout) []string {
 }
 
 func TestFetchWorkouts(t *testing.T) {
+	setLocal(t, time.UTC) // fixtures use UTC calendar days
 	t.Run("since stops early", func(t *testing.T) {
 		var requested []int
 		client := workoutsClient(t, [][]string{
@@ -214,6 +215,7 @@ func TestFetchWorkouts(t *testing.T) {
 }
 
 func TestFilterByDate(t *testing.T) {
+	setLocal(t, time.UTC) // fixtures use UTC calendar days
 	at := func(s string) api.Workout {
 		ts, err := time.Parse(time.RFC3339, s)
 		require.NoError(t, err)
@@ -267,6 +269,7 @@ func TestFetchWorkoutsErrors(t *testing.T) {
 }
 
 func TestFetchWorkoutsBoundariesAndPageSize(t *testing.T) {
+	setLocal(t, time.UTC) // fixtures use UTC calendar days
 	t.Run("since is inclusive and stops after the boundary page", func(t *testing.T) {
 		var requested []int
 		client := workoutsClient(t, [][]string{
