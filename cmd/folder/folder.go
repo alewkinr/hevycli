@@ -17,8 +17,7 @@ Examples:
   hevycli folder list             # List the first page of folders
   hevycli folder list --all       # List every folder
   hevycli folder get <id>         # Get folder details
-  hevycli folder create "Name"    # Create new folder
-  hevycli folder update <id> --title "New Name"  # Update folder`,
+  hevycli folder create "Name"    # Create new folder`,
 }
 
 // parseFolderID parses a folder ID given on the command line or returned by
@@ -34,5 +33,5 @@ func parseFolderID(s string) (int, error) {
 func init() {
 	Cmd.AddCommand(listCmd)
 	Cmd.AddCommand(getCmd)
-	// createCmd and updateCmd are added in their respective init()
+	// createCmd is added in its init()
 }
